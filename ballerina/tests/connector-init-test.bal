@@ -56,6 +56,33 @@ isolated function testConnectionInvalidUrl() returns error? {
 @test:Config {
     groups: ["connection"]
 }
+isolated function testInvalidUrlErrorMasksCredentials() {
+    Client|sql:Error dbClient = new ("JDBC:foo://admin:s3cret@host/db?user=admin&Password=s3cret&ssl=true");
+    if dbClient is sql:Error {
+        test:assertEquals(dbClient.message(),
+            "Invalid JDBC URL: JDBC:foo://****@host/db?user=admin&Password=****&ssl=true");
+    } else {
+        test:assertFail("Invalid URL does not return an error");
+    }
+}
+
+@test:Config {
+    groups: ["connection"]
+}
+isolated function testDriverErrorMasksCredentials() returns error? {
+    Client|sql:Error dbClient = new ("jdbc:foo://admin:s3cret@host:3306/db;PWD=s3cret;ssl=true");
+    if dbClient is sql:Error {
+        test:assertEquals(dbClient.message(), "Error in SQL connector configuration: Failed to get driver " +
+            "instance for jdbcUrl=jdbc:foo://****@host:3306/db;PWD=****;ssl=true Caused by :No suitable driver");
+    } else {
+        check dbClient.close();
+        test:assertFail("URL with no driver does not return an error");
+    }
+}
+
+@test:Config {
+    groups: ["connection"]
+}
 function testConnectionNoUserPassword() returns error? {
     Client|sql:Error dbClient = new (jdbcUrl);
     if dbClient !is sql:Error {

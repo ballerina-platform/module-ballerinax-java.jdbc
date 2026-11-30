@@ -17,6 +17,10 @@
  */
 package io.ballerina.stdlib.java.jdbc.nativeimpl;
 
+import io.ballerina.runtime.api.creators.ErrorCreator;
+import io.ballerina.runtime.api.types.Type;
+import io.ballerina.runtime.api.utils.StringUtils;
+import io.ballerina.runtime.api.values.BError;
 import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BObject;
 import io.ballerina.runtime.api.values.BString;
@@ -26,6 +30,7 @@ import io.ballerina.stdlib.sql.utils.ErrorGenerator;
 
 import java.util.Locale;
 import java.util.Properties;
+import java.util.regex.Pattern;
 
 /**
  * This class will include the native method implementation for the JDBC client.
@@ -34,11 +39,16 @@ import java.util.Properties;
  */
 public class ClientProcessor {
 
+    private static final String MASK = "****";
+    private static final Pattern PASSWORD_PROPERTY =
+            Pattern.compile("(?i)([?&;][^?&;=\\s]*(?:password|pwd)\\s*=)[^&;\\s]*");
+    private static final Pattern USER_INFO = Pattern.compile("(?<=//)[^/?#\\s]*@");
+
     public static Object createClient(BObject client, BMap<BString, Object> clientConfig,
                                       BMap<BString, Object> globalPool) {
         String url = clientConfig.getStringValue(Constants.ClientConfiguration.URL).getValue();
         if (!isJdbcUrlValid(url)) {
-            return ErrorGenerator.getSQLApplicationError("Invalid JDBC URL: " + url);
+            return ErrorGenerator.getSQLApplicationError("Invalid JDBC URL: " + maskCredentials(url));
         }
         BString userVal = clientConfig.getStringValue(Constants.ClientConfiguration.USER);
         String user = userVal == null ? null : userVal.getValue();
@@ -95,8 +105,32 @@ public class ClientProcessor {
                 break;
         }
 
-        return io.ballerina.stdlib.sql.nativeimpl.ClientProcessor.createClient(client, sqlDatasourceParams,
-                                                                               executeGKFlag, batchExecuteGKFlag);
+        Object result = io.ballerina.stdlib.sql.nativeimpl.ClientProcessor.createClient(client, sqlDatasourceParams,
+                executeGKFlag, batchExecuteGKFlag);
+        if (result instanceof BError error) {
+            return maskCredentials(error);
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static BError maskCredentials(BError error) {
+        String message = error.getErrorMessage().getValue();
+        String maskedMessage = maskCredentials(message);
+        if (maskedMessage.equals(message)) {
+            return error;
+        }
+        Type errorType = error.getType();
+        Object details = error.getDetails();
+        return ErrorCreator.createError(errorType.getPackage(), errorType.getName(),
+                StringUtils.fromString(maskedMessage), error.getCause(),
+                details instanceof BMap ? (BMap<BString, Object>) details : null);
+    }
+
+    private static String maskCredentials(String text) {
+        // Property values go first so that an '@' inside a password is not taken as the end of a user-info part.
+        String masked = PASSWORD_PROPERTY.matcher(text).replaceAll("$1" + MASK);
+        return USER_INFO.matcher(masked).replaceAll(MASK + "@");
     }
 
     // Unable to perform a complete validation since URL differs based on the database.
