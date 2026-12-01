@@ -69,6 +69,45 @@ isolated function testInvalidUrlErrorMasksCredentials() {
 @test:Config {
     groups: ["connection"]
 }
+isolated function testInvalidUrlErrorMasksOracleCredentials() {
+    Client|sql:Error dbClient = new ("JDBC:oracle:thin:scott/tiger@//host:1521/svc");
+    if dbClient is sql:Error {
+        test:assertEquals(dbClient.message(), "Invalid JDBC URL: JDBC:oracle:thin:****@//host:1521/svc");
+    } else {
+        test:assertFail("Invalid URL does not return an error");
+    }
+}
+
+@test:Config {
+    groups: ["connection"]
+}
+isolated function testDriverErrorMasksOracleCredentials() returns error? {
+    Client|sql:Error dbClient = new ("jdbc:oracle:thin:scott/tiger@host:1521:sid");
+    if dbClient is sql:Error {
+        string message = dbClient.message();
+        test:assertTrue(message.includes("jdbc:oracle:thin:****@host:1521:sid"), message);
+        test:assertFalse(message.includes("tiger"), message);
+    } else {
+        check dbClient.close();
+        test:assertFail("URL with no driver does not return an error");
+    }
+}
+
+@test:Config {
+    groups: ["connection"]
+}
+isolated function testOracleUrlWithoutCredentialsIsUnchanged() {
+    Client|sql:Error dbClient = new ("JDBC:oracle:thin:@//host:1521/svc");
+    if dbClient is sql:Error {
+        test:assertEquals(dbClient.message(), "Invalid JDBC URL: JDBC:oracle:thin:@//host:1521/svc");
+    } else {
+        test:assertFail("Invalid URL does not return an error");
+    }
+}
+
+@test:Config {
+    groups: ["connection"]
+}
 isolated function testDriverErrorMasksCredentials() returns error? {
     Client|sql:Error dbClient = new ("jdbc:foo://admin:s3cret@host:3306/db;PWD=s3cret;ssl=true");
     if dbClient is sql:Error {

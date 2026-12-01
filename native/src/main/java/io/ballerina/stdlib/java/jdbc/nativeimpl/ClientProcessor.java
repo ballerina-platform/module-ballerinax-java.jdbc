@@ -43,6 +43,8 @@ public class ClientProcessor {
     private static final Pattern PASSWORD_PROPERTY =
             Pattern.compile("(?i)([?&;][^?&;=\\s]*(?:password|pwd)\\s*=)[^&;\\s]*");
     private static final Pattern USER_INFO = Pattern.compile("(?<=//)[^/?#\\s]*@");
+    // Oracle writes the credentials before the '@' that starts the address: jdbc:oracle:thin:user/password@host.
+    private static final Pattern ORACLE_CREDENTIALS = Pattern.compile("(?i)(jdbc:oracle:\\w+:)[^@\\s]\\S*@");
 
     public static Object createClient(BObject client, BMap<BString, Object> clientConfig,
                                       BMap<BString, Object> globalPool) {
@@ -130,6 +132,7 @@ public class ClientProcessor {
     private static String maskCredentials(String text) {
         // Property values go first so that an '@' inside a password is not taken as the end of a user-info part.
         String masked = PASSWORD_PROPERTY.matcher(text).replaceAll("$1" + MASK);
+        masked = ORACLE_CREDENTIALS.matcher(masked).replaceAll("$1" + MASK + "@");
         return USER_INFO.matcher(masked).replaceAll(MASK + "@");
     }
 
