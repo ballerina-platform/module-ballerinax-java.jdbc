@@ -18,32 +18,29 @@
 package io.ballerina.stdlib.java.jdbc.compiler;
 
 import io.ballerina.compiler.api.symbols.ModuleSymbol;
-import io.ballerina.compiler.api.symbols.Symbol;
-import io.ballerina.compiler.api.symbols.SymbolKind;
 import io.ballerina.compiler.api.symbols.TypeDescKind;
 import io.ballerina.compiler.api.symbols.TypeReferenceTypeSymbol;
 import io.ballerina.compiler.api.symbols.TypeSymbol;
 import io.ballerina.compiler.api.symbols.UnionTypeSymbol;
-import io.ballerina.compiler.syntax.tree.ChildNodeEntry;
+import io.ballerina.compiler.syntax.tree.BasicLiteralNode;
 import io.ballerina.compiler.syntax.tree.ExpressionNode;
-import io.ballerina.compiler.syntax.tree.ModulePartNode;
 import io.ballerina.compiler.syntax.tree.Node;
-import io.ballerina.compiler.syntax.tree.NodeList;
-import io.ballerina.compiler.syntax.tree.NonTerminalNode;
-import io.ballerina.compiler.syntax.tree.RecordFieldNode;
-import io.ballerina.compiler.syntax.tree.RecordFieldWithDefaultValueNode;
-import io.ballerina.compiler.syntax.tree.RecordTypeDescriptorNode;
-import io.ballerina.compiler.syntax.tree.SimpleNameReferenceNode;
-import io.ballerina.compiler.syntax.tree.SpreadFieldNode;
-import io.ballerina.compiler.syntax.tree.TypeDefinitionNode;
-import io.ballerina.compiler.syntax.tree.TypedBindingPatternNode;
+import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
+import io.ballerina.compiler.syntax.tree.SyntaxKind;
+import io.ballerina.compiler.syntax.tree.Token;
+import io.ballerina.compiler.syntax.tree.UnaryExpressionNode;
 import io.ballerina.projects.plugins.SyntaxNodeAnalysisContext;
 import io.ballerina.tools.diagnostics.Diagnostic;
+import io.ballerina.tools.diagnostics.DiagnosticFactory;
+import io.ballerina.tools.diagnostics.DiagnosticInfo;
 import io.ballerina.tools.diagnostics.DiagnosticSeverity;
-import io.ballerina.tools.diagnostics.Location;
 
-import java.util.List;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.Locale;
 import java.util.Optional;
+
+import static io.ballerina.stdlib.java.jdbc.compiler.Constants.UNNECESSARY_CHARS_REGEX;
 
 /**
  * Utils class.
@@ -92,116 +89,54 @@ public class Utils {
         return objectName.equals(Constants.Client.CLIENT);
     }
 
-    public static NodeList<Node> getSpreadFieldType(SyntaxNodeAnalysisContext ctx, SpreadFieldNode spreadFieldNode) {
-        List<Symbol> symbols = ctx.semanticModel().moduleSymbols();
-        Object[] entries = spreadFieldNode.valueExpr().childEntries().toArray();
-        ModulePartNode modulePartNode = ctx.syntaxTree().rootNode();
-        ChildNodeEntry type = Utils.getVariableType(symbols, entries, modulePartNode);
-        RecordTypeDescriptorNode typeDescriptor = Utils.getFirstSpreadFieldRecordTypeDescriptorNode(symbols,
-                type, modulePartNode);
-        typeDescriptor = Utils.getEndSpreadFieldRecordType(symbols, entries, modulePartNode,
-                typeDescriptor);
-        return typeDescriptor.fields();
+    public static String getFieldName(SpecificFieldNode field) {
+        return field.fieldName().toString().trim().replaceAll(UNNECESSARY_CHARS_REGEX, "");
     }
 
-    public static ChildNodeEntry getVariableType(List<Symbol> symbols, Object[] entries,
-                                                 ModulePartNode modulePartNode) {
-        for (Symbol symbol : symbols) {
-            if (!symbol.kind().equals(SymbolKind.VARIABLE)) {
-                continue;
-            }
-            Optional<String> symbolName = symbol.getName();
-            Optional<Node> childNodeEntry = ((ChildNodeEntry) entries[0]).node();
-            if (symbolName.isPresent() && childNodeEntry.isPresent() &&
-                    symbolName.get().equals(childNodeEntry.get().toString())) {
-                Optional<Location> location = symbol.getLocation();
-                if (location.isPresent()) {
-                    Location loc = location.get();
-                    NonTerminalNode node = modulePartNode.findNode(loc.textRange());
-                    if (node instanceof TypedBindingPatternNode) {
-                        TypedBindingPatternNode typedBindingPatternNode = (TypedBindingPatternNode) node;
-                        return (ChildNodeEntry) typedBindingPatternNode.childEntries().toArray()[0];
-                    }
-                }
-            }
-        }
-        return null;
+    public static void reportDiagnostic(SyntaxNodeAnalysisContext ctx, JDBCDiagnosticsCode code, Node node) {
+        DiagnosticInfo diagnosticInfo = new DiagnosticInfo(code.getCode(), code.getMessage(), code.getSeverity());
+        ctx.reportDiagnostic(DiagnosticFactory.createDiagnostic(diagnosticInfo, node.location()));
     }
 
-    public static RecordTypeDescriptorNode getFirstSpreadFieldRecordTypeDescriptorNode(List<Symbol> symbols,
-                                                                                       ChildNodeEntry type,
-                                                                                       ModulePartNode modulePartNode) {
-        if (type != null && type.node().isPresent()) {
-            for (Symbol symbol : symbols) {
-                if (!symbol.kind().equals(SymbolKind.TYPE_DEFINITION)) {
-                    continue;
-                }
-                if (symbol.getName().isPresent() &&
-                        symbol.getName().get().equals(type.node().get().toString().trim())) {
-                    Optional<Location> loc = symbol.getLocation();
-                    if (loc.isPresent()) {
-                        Location location = loc.get();
-                        Node node = modulePartNode.findNode(location.textRange());
-                        if (node instanceof TypeDefinitionNode) {
-                            TypeDefinitionNode typeDefinitionNode = (TypeDefinitionNode) node;
-                            return (RecordTypeDescriptorNode) typeDefinitionNode.typeDescriptor();
-                        }
-                    }
-                }
+    /**
+     * Returns the value of a numeric literal, optionally preceded by a unary minus.
+     *
+     * @param valueNode the expression to evaluate
+     * @return the value of the literal, or empty when the expression is not a numeric literal
+     */
+    public static Optional<BigDecimal> getNumericLiteralValue(ExpressionNode valueNode) {
+        boolean negative = false;
+        ExpressionNode literalNode = valueNode;
+        if (valueNode instanceof UnaryExpressionNode) {
+            UnaryExpressionNode unaryExpressionNode = (UnaryExpressionNode) valueNode;
+            if (unaryExpressionNode.unaryOperator().kind() != SyntaxKind.MINUS_TOKEN) {
+                return Optional.empty();
             }
+            negative = true;
+            literalNode = unaryExpressionNode.expression();
         }
-        return null;
+        if (!(literalNode instanceof BasicLiteralNode) || literalNode.kind() != SyntaxKind.NUMERIC_LITERAL) {
+            return Optional.empty();
+        }
+        Token literalToken = ((BasicLiteralNode) literalNode).literalToken();
+        try {
+            BigDecimal value = parseNumericLiteral(literalToken.kind(), literalToken.text());
+            return Optional.of(negative ? value.negate() : value);
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
     }
 
-    public static RecordTypeDescriptorNode getEndSpreadFieldRecordType(List<Symbol> symbols, Object[] entries,
-                                                                       ModulePartNode modulePartNode,
-                                                                       RecordTypeDescriptorNode typeDescriptor) {
-        if (typeDescriptor != null) {
-            for (int i = 1; i < entries.length; i++) {
-                String childNodeEntry = ((ChildNodeEntry) entries[i]).node().get().toString();
-                NodeList<Node> recordFields = typeDescriptor.fields();
-                if (childNodeEntry.equals(".")) {
-                    continue;
-                }
-                for (Node recordField : recordFields) {
-                    String fieldName;
-                    Node fieldType;
-                    if (recordField instanceof RecordFieldWithDefaultValueNode) {
-                        RecordFieldWithDefaultValueNode fieldWithDefaultValueNode =
-                                (RecordFieldWithDefaultValueNode) recordField;
-                        fieldName = fieldWithDefaultValueNode.fieldName().text().trim();
-                        fieldType = fieldWithDefaultValueNode.typeName();
-                    } else {
-                        RecordFieldNode fieldNode = (RecordFieldNode) recordField;
-                        fieldName = fieldNode.fieldName().text().trim();
-                        fieldType = fieldNode.typeName();
-                    }
-                    if (fieldName.equals(childNodeEntry.trim())) {
-                        if (fieldType instanceof SimpleNameReferenceNode) {
-                            SimpleNameReferenceNode nameReferenceNode = (SimpleNameReferenceNode) fieldType;
-                            for (Symbol symbol : symbols) {
-                                if (!symbol.kind().equals(SymbolKind.TYPE_DEFINITION)) {
-                                    continue;
-                                }
-                                if (symbol.getName().isPresent() &&
-                                        symbol.getName().get().equals(nameReferenceNode.name().text().trim())) {
-                                    Optional<Location> loc = symbol.getLocation();
-                                    if (loc.isPresent()) {
-                                        Location location = loc.get();
-                                        Node node = modulePartNode.findNode(location.textRange());
-                                        if (node instanceof TypeDefinitionNode) {
-                                            TypeDefinitionNode typeDefinitionNode = (TypeDefinitionNode) node;
-                                            typeDescriptor = (RecordTypeDescriptorNode) typeDefinitionNode.
-                                                    typeDescriptor();
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+    private static BigDecimal parseNumericLiteral(SyntaxKind kind, String text) {
+        String literal = text.trim().toLowerCase(Locale.ROOT);
+        switch (kind) {
+            case HEX_INTEGER_LITERAL_TOKEN:
+                return new BigDecimal(new BigInteger(literal.substring(2), 16));
+            case HEX_FLOATING_POINT_LITERAL_TOKEN:
+                // Java requires the binary exponent that Ballerina makes optional.
+                return new BigDecimal(Double.parseDouble(literal.contains("p") ? literal : literal + "p0"));
+            default:
+                return new BigDecimal(literal.replaceAll("[df]$", ""));
         }
-        return typeDescriptor;
     }
 }
