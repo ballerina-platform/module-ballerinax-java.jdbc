@@ -89,15 +89,10 @@ public class InitializerParamAnalyzer implements AnalysisTask<SyntaxNodeAnalysis
             return;
         }
         for (MappingFieldNode field : ((MappingConstructorExpressionNode) connectionPool).fields()) {
-            if (!(field instanceof SpecificFieldNode)) {
-                continue;
+            if (field instanceof SpecificFieldNode specificFieldNode
+                    && specificFieldNode.valueExpr().isPresent()) {
+                validateConnectionPool(ctx, Utils.getFieldName(specificFieldNode), specificFieldNode.valueExpr().get());
             }
-            SpecificFieldNode specificFieldNode = (SpecificFieldNode) field;
-            Optional<ExpressionNode> valueExpr = specificFieldNode.valueExpr();
-            if (valueExpr.isEmpty()) {
-                continue;
-            }
-            validateConnectionPool(ctx, Utils.getFieldName(specificFieldNode), valueExpr.get());
         }
     }
 

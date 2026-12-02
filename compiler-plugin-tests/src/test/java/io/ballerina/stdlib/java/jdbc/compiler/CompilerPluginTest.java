@@ -137,7 +137,8 @@ public class CompilerPluginTest {
                 .sorted(Comparator.comparingInt(r -> r.location().lineRange().startLine().line()))
                 .collect(Collectors.toList());
 
-        JDBCDiagnosticsCode[] expectedCodes = {JDBCDiagnosticsCode.SQL_101, JDBCDiagnosticsCode.SQL_102, JDBCDiagnosticsCode.SQL_102, JDBCDiagnosticsCode.SQL_103, JDBCDiagnosticsCode.SQL_103};
+        JDBCDiagnosticsCode[] expectedCodes = {JDBCDiagnosticsCode.SQL_101, JDBCDiagnosticsCode.SQL_102,
+                JDBCDiagnosticsCode.SQL_102, JDBCDiagnosticsCode.SQL_103, JDBCDiagnosticsCode.SQL_103};
         int[] expectedLines = {27, 28, 30, 35, 36};
         Assert.assertEquals(errorDiagnosticsList.size(), expectedCodes.length, errorDiagnosticsList.toString());
         for (int i = 0; i < expectedCodes.length; i++) {

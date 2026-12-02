@@ -35,5 +35,8 @@ public function main() returns error? {
     jdbc:Client c8 = check new ("url", connectionPool = {maxConnectionLifeTime: 29.9d});
     jdbc:Client c9 = check new ("url", connectionPool = {maxConnectionLifeTime: -0.5});
     jdbc:Client c10 = check new ("url", (), (), {}, {...poolDefaults, maxConnectionLifeTime: 3e1});
-    _ = [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10];
+    jdbc:Client c11 = check new ("url", connectionPool = {
+        maxConnectionLifeTime: 29.999999999999999999999999999999999d});
+    jdbc:Client c12 = check new ("url", connectionPool = {maxConnectionLifeTime: -1e-6144d});
+    _ = [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12];
 }
