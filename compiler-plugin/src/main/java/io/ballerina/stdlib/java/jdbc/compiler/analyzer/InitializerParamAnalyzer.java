@@ -17,7 +17,6 @@
  */
 package io.ballerina.stdlib.java.jdbc.compiler.analyzer;
 
-import io.ballerina.compiler.syntax.tree.BasicLiteralNode;
 import io.ballerina.compiler.syntax.tree.ExplicitNewExpressionNode;
 import io.ballerina.compiler.syntax.tree.ExpressionNode;
 import io.ballerina.compiler.syntax.tree.FunctionArgumentNode;
@@ -25,25 +24,19 @@ import io.ballerina.compiler.syntax.tree.ImplicitNewExpressionNode;
 import io.ballerina.compiler.syntax.tree.MappingConstructorExpressionNode;
 import io.ballerina.compiler.syntax.tree.MappingFieldNode;
 import io.ballerina.compiler.syntax.tree.NamedArgumentNode;
-import io.ballerina.compiler.syntax.tree.Node;
-import io.ballerina.compiler.syntax.tree.NodeList;
+import io.ballerina.compiler.syntax.tree.ParenthesizedArgList;
 import io.ballerina.compiler.syntax.tree.PositionalArgumentNode;
-import io.ballerina.compiler.syntax.tree.RecordFieldWithDefaultValueNode;
 import io.ballerina.compiler.syntax.tree.SeparatedNodeList;
 import io.ballerina.compiler.syntax.tree.SpecificFieldNode;
-import io.ballerina.compiler.syntax.tree.SpreadFieldNode;
-import io.ballerina.compiler.syntax.tree.UnaryExpressionNode;
 import io.ballerina.projects.plugins.AnalysisTask;
 import io.ballerina.projects.plugins.SyntaxNodeAnalysisContext;
 import io.ballerina.stdlib.java.jdbc.compiler.Constants;
 import io.ballerina.stdlib.java.jdbc.compiler.Utils;
-import io.ballerina.tools.diagnostics.DiagnosticFactory;
-import io.ballerina.tools.diagnostics.DiagnosticInfo;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 
 import static io.ballerina.stdlib.java.jdbc.compiler.Constants.CONNECTION_POOL_PARM_NAME;
-import static io.ballerina.stdlib.java.jdbc.compiler.Constants.UNNECESSARY_CHARS_REGEX;
 import static io.ballerina.stdlib.java.jdbc.compiler.JDBCDiagnosticsCode.SQL_101;
 import static io.ballerina.stdlib.java.jdbc.compiler.JDBCDiagnosticsCode.SQL_102;
 import static io.ballerina.stdlib.java.jdbc.compiler.JDBCDiagnosticsCode.SQL_103;
@@ -52,6 +45,9 @@ import static io.ballerina.stdlib.java.jdbc.compiler.JDBCDiagnosticsCode.SQL_103
  * Validate fields of sql:Connection pool fields.
  */
 public class InitializerParamAnalyzer implements AnalysisTask<SyntaxNodeAnalysisContext> {
+
+    private static final BigDecimal MIN_CONNECTION_LIFE_TIME = BigDecimal.valueOf(30);
+
     @Override
     public void perform(SyntaxNodeAnalysisContext ctx) {
         if (Utils.hasCompilationErrors(ctx)) {
@@ -64,7 +60,11 @@ public class InitializerParamAnalyzer implements AnalysisTask<SyntaxNodeAnalysis
         
         SeparatedNodeList<FunctionArgumentNode> arguments;
         if (ctx.node() instanceof ImplicitNewExpressionNode) {
-            arguments = ((ImplicitNewExpressionNode) ctx.node()).parenthesizedArgList().get().arguments();
+            Optional<ParenthesizedArgList> argList = ((ImplicitNewExpressionNode) ctx.node()).parenthesizedArgList();
+            if (argList.isEmpty()) {
+                return;
+            }
+            arguments = argList.get().arguments();
         } else {
             arguments = ((ExplicitNewExpressionNode) ctx.node()).parenthesizedArgList().arguments();
         }
@@ -88,76 +88,38 @@ public class InitializerParamAnalyzer implements AnalysisTask<SyntaxNodeAnalysis
             // connection pool is null scenario
             return;
         }
-        SeparatedNodeList<MappingFieldNode> fields = ((MappingConstructorExpressionNode) connectionPool).fields();
-        for (MappingFieldNode field : fields) {
-            if (field instanceof SpecificFieldNode) {
-                SpecificFieldNode specificFieldNode = ((SpecificFieldNode) field);
-                validateConnectionPool(ctx, specificFieldNode.fieldName().toString().trim().
-                        replaceAll(UNNECESSARY_CHARS_REGEX, ""), specificFieldNode.valueExpr().get());
-            } else if (field instanceof SpreadFieldNode) {
-                NodeList<Node> recordFields = Utils.getSpreadFieldType(ctx, (SpreadFieldNode) field);
-                for (Node recordField : recordFields) {
-                    if (recordField instanceof RecordFieldWithDefaultValueNode) {
-                        RecordFieldWithDefaultValueNode fieldWithDefaultValueNode =
-                                (RecordFieldWithDefaultValueNode) recordField;
-                        validateConnectionPool(ctx, fieldWithDefaultValueNode.fieldName().toString().
-                                        trim().replaceAll(UNNECESSARY_CHARS_REGEX, ""),
-                                fieldWithDefaultValueNode.expression());
-                    }
-                }
+        for (MappingFieldNode field : ((MappingConstructorExpressionNode) connectionPool).fields()) {
+            if (field instanceof SpecificFieldNode specificFieldNode
+                    && specificFieldNode.valueExpr().isPresent()) {
+                validateConnectionPool(ctx, Utils.getFieldName(specificFieldNode), specificFieldNode.valueExpr().get());
             }
         }
     }
 
     private void validateConnectionPool(SyntaxNodeAnalysisContext ctx, String name, ExpressionNode valueNode) {
-            switch (name) {
-                case Constants.ConnectionPool.MAX_OPEN_CONNECTIONS:
-                    int maxOpenConnections = Integer.parseInt(getTerminalNodeValue(valueNode, "1"));
-                    if (maxOpenConnections < 1) {
-                        DiagnosticInfo diagnosticInfo = new DiagnosticInfo(SQL_101.getCode(), SQL_101.getMessage(),
-                                SQL_101.getSeverity());
-
-                        ctx.reportDiagnostic(
-                                DiagnosticFactory.createDiagnostic(diagnosticInfo, valueNode.location()));
-
-                    }
-                    break;
-                case Constants.ConnectionPool.MIN_IDLE_CONNECTIONS:
-                    int minIdleConnection = Integer.parseInt(getTerminalNodeValue(valueNode, "0"));
-                    if (minIdleConnection < 0) {
-                        DiagnosticInfo diagnosticInfo = new DiagnosticInfo(SQL_102.getCode(), SQL_102.getMessage(),
-                                SQL_102.getSeverity());
-                        ctx.reportDiagnostic(
-                                DiagnosticFactory.createDiagnostic(diagnosticInfo, valueNode.location()));
-
-                    }
-                    break;
-                case Constants.ConnectionPool.MAX_CONNECTION_LIFE_TIME:
-                    float maxConnectionTime = Float.parseFloat(getTerminalNodeValue(valueNode, "30"));
-                    if (maxConnectionTime < 30) {
-                        DiagnosticInfo diagnosticInfo = new DiagnosticInfo(SQL_103.getCode(), SQL_103.getMessage(),
-                                SQL_103.getSeverity());
-                        ctx.reportDiagnostic(
-                                DiagnosticFactory.createDiagnostic(diagnosticInfo, valueNode.location()));
-
-                    }
-                    break;
-                default:
-                    // Can ignore all other fields
-            }
-    }
-
-    private String getTerminalNodeValue(Node valueNode, String defaultValue) {
-        String value = defaultValue;
-        if (valueNode instanceof BasicLiteralNode) {
-            value = ((BasicLiteralNode) valueNode).literalToken().text();
-        } else if (valueNode instanceof UnaryExpressionNode) {
-            UnaryExpressionNode unaryExpressionNode = (UnaryExpressionNode) valueNode;
-            value = unaryExpressionNode.unaryOperator() +
-                    ((BasicLiteralNode) unaryExpressionNode.expression()).literalToken().text();
+        Optional<BigDecimal> value = Utils.getNumericLiteralValue(valueNode);
+        if (value.isEmpty()) {
+            return;
         }
-        // Currently we cannot process values from variables, this needs code flow analysis
-        return value.replaceAll(UNNECESSARY_CHARS_REGEX, "");
+        switch (name) {
+            case Constants.ConnectionPool.MAX_OPEN_CONNECTIONS:
+                if (value.get().compareTo(BigDecimal.ONE) < 0) {
+                    Utils.reportDiagnostic(ctx, SQL_101, valueNode);
+                }
+                break;
+            case Constants.ConnectionPool.MIN_IDLE_CONNECTIONS:
+                if (value.get().signum() < 0) {
+                    Utils.reportDiagnostic(ctx, SQL_102, valueNode);
+                }
+                break;
+            case Constants.ConnectionPool.MAX_CONNECTION_LIFE_TIME:
+                if (value.get().signum() < 0 ||
+                        (value.get().signum() > 0 && value.get().compareTo(MIN_CONNECTION_LIFE_TIME) < 0)) {
+                    Utils.reportDiagnostic(ctx, SQL_103, valueNode);
+                }
+                break;
+            default:
+                // Can ignore all other fields
+        }
     }
-
 }
