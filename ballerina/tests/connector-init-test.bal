@@ -69,6 +69,18 @@ isolated function testInvalidUrlErrorMasksCredentials() {
 @test:Config {
     groups: ["connection"]
 }
+isolated function testInvalidUrlErrorMasksBracedPassword() {
+    Client|sql:Error dbClient = new ("JDBC:sqlserver://host;password={s3;cr et}}x};encrypt=true");
+    if dbClient is sql:Error {
+        test:assertEquals(dbClient.message(), "Invalid JDBC URL: JDBC:sqlserver://host;password=****;encrypt=true");
+    } else {
+        test:assertFail("Invalid URL does not return an error");
+    }
+}
+
+@test:Config {
+    groups: ["connection"]
+}
 isolated function testInvalidUrlErrorMasksOracleCredentials() {
     Client|sql:Error dbClient = new ("JDBC:oracle:thin:scott/tiger@//host:1521/svc");
     if dbClient is sql:Error {

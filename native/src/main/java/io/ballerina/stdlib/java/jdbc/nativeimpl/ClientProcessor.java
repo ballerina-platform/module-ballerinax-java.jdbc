@@ -40,8 +40,9 @@ import java.util.regex.Pattern;
 public class ClientProcessor {
 
     private static final String MASK = "****";
-    private static final Pattern PASSWORD_PROPERTY =
-            Pattern.compile("(?i)([?&;][^?&;=\\s]*(?:password|pwd)\\s*=)[^&;\\s]*");
+    // A value in braces may contain separators and spaces, with '}}' standing for a literal '}'.
+    private static final Pattern PASSWORD_PROPERTY = Pattern.compile(
+            "(?i)([?&;][^?&;=\\s]*(?:password|pwd)\\s*=)(?:\\{(?:[^}]|}})*}|[^&;\\s]*)");
     private static final Pattern USER_INFO = Pattern.compile("(?<=//)[^/?#\\s]*@");
     // Oracle writes the credentials before the '@' that starts the address: jdbc:oracle:thin:user/password@host.
     private static final Pattern ORACLE_CREDENTIALS = Pattern.compile("(?i)(jdbc:oracle:\\w+:)[^@\\s]\\S*@");
