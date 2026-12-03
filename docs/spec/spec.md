@@ -93,7 +93,7 @@ The initializer takes the following parameters.
 
 The initializer performs the following steps. A failing step makes the initializer return the error it states, and no client is created.
 
-1. If `url` starts with `jdbc:sqlserver`, compared case-sensitively and without removing white space, `requestGeneratedKeys` defaults to `jdbc:EXECUTE`, and a `requestGeneratedKeys` given as `jdbc:ALL` or `jdbc:BATCH_EXECUTE` makes the initializer return an `sql:ApplicationError` ([§4.5](#45-generated-keys) rule 2).
+1. If `url` starts with `jdbc:sqlserver`, compared case-sensitively and without removing white space, a `requestGeneratedKeys` of `jdbc:ALL`, which is its default, is treated as `jdbc:EXECUTE`, and a `requestGeneratedKeys` given as `jdbc:BATCH_EXECUTE` makes the initializer return an `sql:ApplicationError` ([§4.5](#45-generated-keys) rule 2).
 2. The URL is checked as specified in [§3.5](#35-connection-url) rule 1.
 3. The connector derives no pool property from the options; the pool configuration alone sets the pool's connection wait ([§4.3](#43-properties) rule 6).
 4. The connector gives the URL, `user`, `password`, `datasourceName`, `properties` and the pool configuration to the `sql` library, which selects or creates the pool and verifies the connection as specified in [SQL §3.3.1](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#331-creation) and [SQL §4.7](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#47-pool-creation).
@@ -135,7 +135,7 @@ The runtime checks of [SQL §4.7](https://github.com/ballerina-platform/module-b
 
 | Condition | Error |
 |---|---|
-| A URL starting with `jdbc:sqlserver` with `requestGeneratedKeys` given as `jdbc:ALL` or `jdbc:BATCH_EXECUTE` | `sql:ApplicationError`, returned by the initializer |
+| A URL starting with `jdbc:sqlserver` with `requestGeneratedKeys` given as `jdbc:BATCH_EXECUTE` | `sql:ApplicationError`, returned by the initializer |
 | A URL that does not start with `jdbc:` ([§3.5](#35-connection-url) rule 1) | `sql:ApplicationError`, returned by the initializer |
 | A driver or data source failure of [§3.4](#34-driver) or [§4.4](#44-data-source) | As specified in [§4.6](#46-errors) and [SQL §4.10](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#410-errors) |
 | Pool creation or the verification connection fails, including an unreachable database and failed authentication | As specified in [SQL §3.5](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#35-errors) and [SQL §4.10](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#410-errors) |
@@ -178,7 +178,7 @@ The H2 driver provided by `ballerinax/h2.driver` accepts the URL ([§3.4](#34-dr
 |---|---|---|---|
 | `datasourceName` | `string` | absent | Fully qualified name of the data source class ([§4.4](#44-data-source)). Absent and `""` mean the driver is obtained by the URL ([§3.4](#34-driver) rule 2). |
 | `properties` | `map<anydata>` | absent | Properties given to the driver or the data source ([§4.3](#43-properties)). Absent and `{}` mean no properties, but are different pool keys ([§3.5](#35-connection-url) rule 3). |
-| `requestGeneratedKeys` | `jdbc:Operations` | `jdbc:ALL`; `jdbc:EXECUTE` for a `jdbc:sqlserver` URL | The operations that request generated keys ([§4.5](#45-generated-keys)). |
+| `requestGeneratedKeys` | `jdbc:Operations` | `jdbc:ALL`, treated as `jdbc:EXECUTE` for a `jdbc:sqlserver` URL | The operations that request generated keys ([§4.5](#45-generated-keys)). |
 
 `jdbc:Operations` is an enumeration with the members `NONE`, `EXECUTE`, `BATCH_EXECUTE` and `ALL`.
 
@@ -232,7 +232,7 @@ The pool creates an `org.h2.jdbcx.JdbcDataSource`, sets its `url` to the client'
 | `ALL` | requested | requested |
 
 1. `lastInsertId` follows [SQL §10.4](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#104-generated-keys) and [SQL §11.3](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#113-results) for the requested operations; the setting is per client ([SQL §10.4](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#104-generated-keys) rule 6).
-2. For a URL that starts with `jdbc:sqlserver` ([§3.3](#33-initialization) step 1), the default is `EXECUTE` instead of `ALL`, and a `requestGeneratedKeys` given as `ALL` or `BATCH_EXECUTE` makes the initializer return an `sql:ApplicationError`. For every other URL the default is `ALL`.
+2. For a URL that starts with `jdbc:sqlserver` ([§3.3](#33-initialization) step 1), `ALL` is treated as `EXECUTE`, and a `requestGeneratedKeys` given as `BATCH_EXECUTE` makes the initializer return an `sql:ApplicationError`. The record cannot tell the default `ALL` from an explicit `ALL`, so both behave as `EXECUTE`. For every other URL the default is `ALL`.
 3. The connector does not offer the `sql:GeneratedKeysMode` option of [SQL §10.4](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#104-generated-keys) rule 7: for a requested operation, keys are requested as SQL §10.4 rules 1–6 state, and `requestGeneratedKeys` cannot limit the requests to `INSERT` statements.
 
 #### 4.5.1. Example: Generated keys for execute only
@@ -268,7 +268,7 @@ For an H2 database URL such as `jdbc:h2:mem:items`, the function returns `[1, [(
 | The data source class cannot be instantiated, because it has no public no-argument constructor or the constructor throws | `sql:ApplicationError`, returned by the initializer, also in an XA pool |
 | A property that the data source class does not have, or a value that cannot be converted to the property's type | `sql:ApplicationError`, returned by the initializer, also in an XA pool |
 | A property whose value is `()`, a `byte` value or a structured value ([§4.3](#43-properties) rule 8) | `sql:ApplicationError`, returned by the initializer |
-| `requestGeneratedKeys` given as `ALL` or `BATCH_EXECUTE` for a `jdbc:sqlserver` URL | `sql:ApplicationError`, returned by the initializer |
+| `requestGeneratedKeys` given as `BATCH_EXECUTE` for a `jdbc:sqlserver` URL | `sql:ApplicationError`, returned by the initializer |
 | A property that the driver rejects | As specified in [SQL §3.5](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#35-errors) and [SQL §4.10](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#410-errors) |
 
 ### 4.7. Interactions
