@@ -84,8 +84,8 @@ The initializer takes the following parameters.
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
 | `url` | `string` | Required | JDBC URL of the database ([§3.5](#35-connection-url)). |
-| `user` | `string?` | `()` | User name. `()` means no user is given to the driver ([§4.3](#43-properties) rule 4). |
-| `password` | `string?` | `()` | Password. `()` means no password is given to the driver ([§4.3](#43-properties) rule 4). |
+| `user` | `string?` | `()` | User name. `()` means this field gives no user; an entry named `user` in `properties` still applies ([§4.3](#43-properties) rule 4). |
+| `password` | `string?` | `()` | Password. `()` means this field gives no password; an entry named `password` in `properties` still applies ([§4.3](#43-properties) rule 4). |
 | `options` | `jdbc:Options?` | `()` | Connection options ([§4](#4-connection-options)). `()` has the same effect as `{}`: no data source class, no properties, and the default `requestGeneratedKeys` ([§4.5](#45-generated-keys) rule 2). |
 | `connectionPool` | `sql:ConnectionPool?` | `()` | Pool configuration ([SQL §4](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#4-connection-pool)). `()` means the global pool configuration ([SQL §4.5](https://github.com/ballerina-platform/module-ballerina-sql/blob/master/docs/spec/spec.md#45-global-pool-configuration)). |
 
@@ -335,7 +335,7 @@ The connector adds none of the tags `db_host`, `db_port` and `db_name` ([SQL §1
 
 ## 8. Planned changes
 
-This section is informative. It lists behaviour changes planned for the next major version; the rest of this specification describes the current release.
+This section is informative. It lists behaviour changes planned for the next major version; the rest of this specification describes the behaviour of the current major version. Where a release behaves differently, the difference is a bug in that release, tracked in [ballerina-library#9985](https://github.com/ballerina-platform/ballerina-library/issues/9985).
 
 | Change | Affected rule | Current behaviour | Planned behaviour | How to keep the current behaviour |
 |---|---|---|---|---|
