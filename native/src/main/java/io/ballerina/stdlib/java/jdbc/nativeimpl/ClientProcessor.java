@@ -40,10 +40,12 @@ import java.util.regex.Pattern;
 public class ClientProcessor {
 
     private static final String MASK = "****";
-    // A value in braces may contain separators and spaces, with '}}' standing for a literal '}'. Spaces may surround
-    // the property name and the '=', as SQL Server trims them.
-    private static final Pattern PASSWORD_PROPERTY = Pattern.compile(
-            "(?i)([?&;]\\s*[^?&;=\\s]*(?:password|pwd)\\s*=\\s*)(?:\\{(?:[^}]|}})*}|[^&;\\s]*)");
+    // A ';'-separated value ends only at the next ';', and one in braces may contain ';', with '}}' standing for a
+    // literal '}'. Spaces may surround the property name and the '=', as SQL Server trims them.
+    private static final Pattern SEMICOLON_PASSWORD_PROPERTY = Pattern.compile(
+            "(?i)(;\\s*[^?&;=\\s]*(?:password|pwd)\\s*=\\s*)(?:\\{(?:[^}]|}})*}|[^;]*)");
+    private static final Pattern QUERY_PASSWORD_PROPERTY = Pattern.compile(
+            "(?i)([?&][^?&;=\\s]*(?:password|pwd)=)[^&;\\s]*");
     private static final Pattern USER_INFO = Pattern.compile("(?<=//)[^/?#\\s]*@");
     // Oracle writes the credentials before the '@' that starts the address: jdbc:oracle:thin:user/password@host.
     private static final Pattern ORACLE_CREDENTIALS = Pattern.compile("(?i)(jdbc:oracle:\\w+:)[^@\\s]\\S*@");
@@ -133,7 +135,8 @@ public class ClientProcessor {
 
     private static String maskCredentials(String text) {
         // Property values go first so that an '@' inside a password is not taken as the end of a user-info part.
-        String masked = PASSWORD_PROPERTY.matcher(text).replaceAll("$1" + MASK);
+        String masked = SEMICOLON_PASSWORD_PROPERTY.matcher(text).replaceAll("$1" + MASK);
+        masked = QUERY_PASSWORD_PROPERTY.matcher(masked).replaceAll("$1" + MASK);
         masked = ORACLE_CREDENTIALS.matcher(masked).replaceAll("$1" + MASK + "@");
         return USER_INFO.matcher(masked).replaceAll(MASK + "@");
     }

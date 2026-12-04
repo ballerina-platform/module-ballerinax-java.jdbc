@@ -94,6 +94,18 @@ isolated function testInvalidUrlErrorMasksPasswordAfterSpaces() {
 @test:Config {
     groups: ["connection"]
 }
+isolated function testInvalidUrlErrorMasksSemicolonPasswordWithSeparators() {
+    Client|sql:Error dbClient = new ("JDBC:sqlserver://host;password=al&pha se cret;encrypt=true");
+    if dbClient is sql:Error {
+        test:assertEquals(dbClient.message(), "Invalid JDBC URL: JDBC:sqlserver://host;password=****;encrypt=true");
+    } else {
+        test:assertFail("Invalid URL does not return an error");
+    }
+}
+
+@test:Config {
+    groups: ["connection"]
+}
 isolated function testInvalidUrlErrorMasksOracleCredentials() {
     Client|sql:Error dbClient = new ("JDBC:oracle:thin:scott/tiger@//host:1521/svc");
     if dbClient is sql:Error {
