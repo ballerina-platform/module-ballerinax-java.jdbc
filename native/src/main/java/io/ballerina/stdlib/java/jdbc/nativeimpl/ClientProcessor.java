@@ -41,11 +41,12 @@ public class ClientProcessor {
 
     private static final String MASK = "****";
     // A ';'-separated value ends only at the next ';', and one in braces may contain ';', with '}}' standing for a
-    // literal '}'. Spaces may surround the property name and the '=', as SQL Server trims them.
+    // literal '}'. Spaces may surround the property name and the '=', as SQL Server trims them. A query-string value
+    // ends only at the next '&'.
     private static final Pattern SEMICOLON_PASSWORD_PROPERTY = Pattern.compile(
             "(?i)(;\\s*[^?&;=\\s]*(?:password|pwd)\\s*=\\s*)(?:\\{(?:[^}]|}})*}|[^;]*)");
     private static final Pattern QUERY_PASSWORD_PROPERTY = Pattern.compile(
-            "(?i)([?&][^?&;=\\s]*(?:password|pwd)=)[^&;\\s]*");
+            "(?i)([?&][^?&;=\\s]*(?:password|pwd)=)[^&]*");
     private static final Pattern USER_INFO = Pattern.compile("(?<=//)[^/?#\\s]*@");
     // Oracle writes the credentials before the '@' that starts the address: jdbc:oracle:thin:user/password@host.
     private static final Pattern ORACLE_CREDENTIALS = Pattern.compile("(?i)(jdbc:oracle:\\w+:)[^@\\s]\\S*@");
