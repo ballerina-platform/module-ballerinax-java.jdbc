@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- [Mask credentials in the JDBC URL in initialization error messages](https://github.com/ballerina-platform/ballerina-library/issues/9950)
+
 ## [1.15.0] - 2026-04-03
 
 ### Added
