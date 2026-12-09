@@ -32,6 +32,7 @@ import org.testng.annotations.Test;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -74,8 +75,11 @@ public class CompilerPluginTest {
 
         for (int i = 0; i < diagnosticErrorStream.size(); i++) {
             switch (i) {
-                case 0:
                 case 1:
+                    // Reported by the sql compiler plugin, whose message text depends on the sql version in use.
+                    Assert.assertEquals(diagnosticErrorStream.get(i).diagnosticInfo().code(), SQL_101.getCode());
+                    break;
+                case 0:
                 case 2:
                 case 5:
                     Assert.assertEquals(diagnosticErrorStream.get(i).diagnosticInfo().code(), SQL_101.getCode());
@@ -112,7 +116,7 @@ public class CompilerPluginTest {
     }
 
     @Test
-    public void negativeTestConnectionPoolWithSpreadField() {
+    public void testConnectionPoolSpreadFieldNotChecked() {
         Package currentPackage = loadPackage("sample4");
         PackageCompilation compilation = currentPackage.getCompilation();
         DiagnosticResult diagnosticResult = compilation.diagnosticResult();
@@ -120,12 +124,38 @@ public class CompilerPluginTest {
                 .filter(r -> r.diagnosticInfo().severity().equals(DiagnosticSeverity.ERROR))
                 .collect(Collectors.toList());
         long availableErrors = diagnosticErrorStream.size();
-        Assert.assertEquals(availableErrors, 3);
-        Assert.assertEquals(diagnosticErrorStream.get(0).diagnosticInfo().messageFormat(),
-                "invalid value: expected value is greater than one");
-        Assert.assertEquals(diagnosticErrorStream.get(1).diagnosticInfo().messageFormat(),
-                "invalid value: expected value is greater than or equal to 30");
-        Assert.assertEquals(diagnosticErrorStream.get(2).diagnosticInfo().messageFormat(),
-                "invalid value: expected value is greater than zero");
+        Assert.assertEquals(availableErrors, 0);
+    }
+
+    @Test
+    public void testLiteralValues() {
+        Package currentPackage = loadPackage("sample5");
+        PackageCompilation compilation = currentPackage.getCompilation();
+        DiagnosticResult diagnosticResult = compilation.diagnosticResult();
+        List<Diagnostic> errorDiagnosticsList = diagnosticResult.diagnostics().stream()
+                .filter(r -> r.diagnosticInfo().severity().equals(DiagnosticSeverity.ERROR))
+                .sorted(Comparator.comparingInt(r -> r.location().lineRange().startLine().line()))
+                .collect(Collectors.toList());
+
+        JDBCDiagnosticsCode[] expectedCodes = {JDBCDiagnosticsCode.SQL_101, JDBCDiagnosticsCode.SQL_102,
+                JDBCDiagnosticsCode.SQL_102, JDBCDiagnosticsCode.SQL_103, JDBCDiagnosticsCode.SQL_103};
+        int[] expectedLines = {27, 28, 30, 35, 36};
+        Assert.assertEquals(errorDiagnosticsList.size(), expectedCodes.length, errorDiagnosticsList.toString());
+        for (int i = 0; i < expectedCodes.length; i++) {
+            Diagnostic diagnostic = errorDiagnosticsList.get(i);
+            Assert.assertEquals(diagnostic.diagnosticInfo().code(), expectedCodes[i].getCode());
+            Assert.assertEquals(diagnostic.diagnosticInfo().messageFormat(), expectedCodes[i].getMessage());
+            Assert.assertEquals(diagnostic.location().lineRange().startLine().line() + 1, expectedLines[i]);
+        }
+    }
+
+    @Test
+    public void testConnectionPoolMessages() {
+        Assert.assertEquals(JDBCDiagnosticsCode.SQL_101.getMessage(),
+                "invalid value: expected value is greater than or equal to one");
+        Assert.assertEquals(JDBCDiagnosticsCode.SQL_102.getMessage(),
+                "invalid value: expected value is greater than or equal to zero");
+        Assert.assertEquals(JDBCDiagnosticsCode.SQL_103.getMessage(),
+                "invalid value: expected value is either 0 or greater than or equal to 30");
     }
 }
